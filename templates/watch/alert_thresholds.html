@@ -1,0 +1,21 @@
+﻿{% extends "base.html" %}
+{% block title %}Alert limits · PGDAS{% endblock %}
+{% block content %}
+<div class="title-row"><div><div class="eyebrow">MONITORING / <span>ALERT LIMITS</span></div><h1>Alert limits per server</h1></div>
+  <div><a class="btn" href="{% url 'alert_settings' %}">Alert notifications</a> <a class="btn" href="{% url 'watch' %}">Alerts &amp; trends</a></div></div>
+{% if not chosen %}<section class="panel pad">No servers are saved yet.</section>{% else %}
+<p class="muted">When an alert starts for a server. A field left empty uses the installation's value, shown beside it. Changes apply to the next check.</p>
+<section class="panel pad" style="max-width:760px">
+  <form method="get" style="margin-bottom:12px"><label for="srv">Server</label>
+    <select id="srv" name="server" onchange="this.form.submit()">{% for s in servers %}<option value="{{ s.pk }}"{% if s.pk == chosen.pk %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select><noscript> <button class="btn">Show</button></noscript></form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="server" value="{{ chosen.pk }}">
+    <table class="plain"><tbody>
+    {% for r in rows %}<tr><td><label for="f_{{ r.name }}">{{ r.label }}</label></td>
+      <td><input type="number" min="0" id="f_{{ r.name }}" name="{{ r.name }}" value="{{ r.value }}" placeholder="{{ r.default }}" style="width:110px"> {{ r.unit }}</td>
+      <td class="muted">installation: {{ r.default }} · {{ r.note }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p><button class="btn primary" type="submit" name="action" value="save">Save</button> <button class="btn" type="submit" name="action" value="reset">Use the installation's values</button></p>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

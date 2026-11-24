@@ -17,6 +17,7 @@ urlpatterns = [
     path("health/data/", views.health_data, name="health_data"),
     path("health/measure/", views.health_bloat, name="health_bloat"),
     path("alerts/", views.alert_settings, name="alert_settings"),
+    path("alerts/thresholds/", views.alert_thresholds, name="alert_thresholds"),
     path("alerts/confirm/<str:token>/", views.alert_confirm, name="alert_confirm"),
     path("alerts/stop/<str:token>/", views.alert_stop, name="alert_stop"),
 ]

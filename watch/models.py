@@ -80,3 +80,14 @@ class WatchRun(models.Model):
 
     class Meta:
         ordering = ["-started_at"]
+
+
+class AlertThreshold(models.Model):
+    """Alert limits of one server. An empty value means "use the installation's value" (the PGDAS_WATCH_* settings)."""
+    server = models.OneToOneField(ServerConnection, on_delete=models.CASCADE, related_name="alert_threshold")
+    blocked_seconds = models.PositiveIntegerField(null=True, blank=True)
+    idle_tx_seconds = models.PositiveIntegerField(null=True, blank=True)
+    slow_seconds = models.PositiveIntegerField(null=True, blank=True)
+    connections_percent = models.PositiveIntegerField(null=True, blank=True)
+    growth_percent = models.PositiveIntegerField(null=True, blank=True)
+    growth_min_bytes = models.BigIntegerField(null=True, blank=True)

@@ -2,7 +2,7 @@
 {% block title %}Alert notifications · PGDAS{% endblock %}
 {% block content %}
 <div class="title-row"><div><div class="eyebrow">MONITORING / <span>ALERT NOTIFICATIONS</span></div><h1>Alert notifications</h1></div>
-  <div><a class="btn" href="{% url 'watch' %}">Alerts &amp; trends</a> <a class="btn" href="{% url 'dashboards' %}">Dashboards</a></div></div>
+  <div><a class="btn" href="{% url 'watch' %}">Alerts &amp; trends</a> <a class="btn" href="{% url 'dashboards' %}">Dashboards</a> <a class="btn" href="{% url 'alert_thresholds' %}">Alert limits per server</a></div></div>
 <p class="muted">Where the alerts of <strong>{{ organization.name }}</strong> are sent when <code>run_watch</code> sees a problem start, last, or end. They go only to what you set here; no other organization sees them.
 {% if source == "installation" %}<strong>Nothing is set for your organization yet, so alerts go to the installation's own list (set by the person who runs PGDAS).</strong>
 {% elif source == "none" %}<strong>Nothing is set for your organization{% if shared %} (and on this shared installation there is no fallback){% endif %}: alerts are shown in PGDAS only. Add an address or a webhook below.</strong>{% endif %}</p>

@@ -249,6 +249,55 @@ def alert_settings(request):
         "email_ready": bool(settings.EMAIL_HOST), "limit": settings.ALERT_MAX_RECIPIENTS, "per_hour": settings.ALERT_MAX_PER_HOUR})
 
 
+THRESHOLD_FIELDS = (("blocked_seconds", "A session blocked by a lock for", "seconds", 1, "Critical alert"),
+                    ("idle_tx_seconds", "A session idle in a transaction for", "seconds", 1, "Warning"),
+                    ("slow_seconds", "A query running for", "seconds", 1, "Warning"),
+                    ("connections_percent", "Connections in use", "% of max_connections", 1, "Warning (critical when nearly full)"),
+                    ("growth_percent", "A database growing by", "% in 7 days", 1, "Warning"),
+                    ("growth_min_bytes", "...and by at least", "MB", 1048576, "Growth alerts need both"))
+
+
+@login_required
+@staff_required
+def alert_thresholds(request):
+    """When an alert starts, per server. Empty = the installation's value. Super Users only; the middleware checks the server is the organization's."""
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from .models import AlertThreshold
+    servers = list(runtime.servers().order_by("name"))
+    chosen = next((s for s in servers if str(s.pk) == str(request.POST.get("server") or request.GET.get("server") or "")), servers[0] if servers else None)
+    if request.method == "POST" and chosen is not None:
+        values, problems = {}, []
+        for name, label, unit, factor, _ in THRESHOLD_FIELDS:
+            raw = (request.POST.get(name) or "").strip()
+            if not raw or request.POST.get("action") == "reset":
+                values[name] = None
+                continue
+            low, high = alerts.LIMITS[name][1], alerts.LIMITS[name][2]
+            try:
+                number = int(raw) * factor
+            except ValueError:
+                problems.append(f"{label}: enter a whole number or leave it empty.")
+                continue
+            if not low <= number <= high:
+                problems.append(f"{label}: must be between {low // factor} and {high // factor}.")
+            values[name] = number
+        if problems:
+            for text in problems:
+                messages.error(request, text)
+            return redirect(f"{request.path}?server={chosen.pk}")
+        AlertThreshold.objects.update_or_create(server=chosen, defaults=values)
+        record(request.user, "alert.thresholds", chosen, "Alert limits reset to the installation's values" if request.POST.get("action") == "reset" else
+               "Alert limits set: " + ", ".join(f"{k}={v}" for k, v in values.items() if v is not None), payload={"limits": values})
+        messages.success(request, f"Saved for {chosen.name}.")
+        return redirect(f"{request.path}?server={chosen.pk}")
+    own = AlertThreshold.objects.filter(server=chosen).first() if chosen else None
+    rows = [{"name": name, "label": label, "unit": unit, "note": note,
+             "value": "" if getattr(own, name, None) is None else getattr(own, name) // factor,
+             "default": getattr(settings, alerts.LIMITS[name][0]) // factor} for name, label, unit, factor, note in THRESHOLD_FIELDS]
+    return render(request, "watch/alert_thresholds.html", {"servers": servers, "chosen": chosen, "rows": rows})
+
+
 def _recipient_page(request, token, salt, max_age, title, button, action):
     from django.shortcuts import redirect
     from . import recipients

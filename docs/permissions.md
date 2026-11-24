@@ -176,3 +176,7 @@ The remote PostgreSQL decides who may connect: it must allow the address of the 
 ## Dashboards and table & index health for employees
 
 Anyone who may read a database sees **Dashboards** and **Table & index health** for the databases they have access to, and nothing else: connections, transactions, cache hit, size, session states, trouble counters and transaction ID age of that database. Server-wide figures (other databases, total connections, WAL, replication, statements, settings), the live strip, "Sample now" and Alerts stay with Super Users. "Run it now" and "Measure" on the health page need the Maintenance permission on that database.
+
+## Alert limits per server
+
+Monitoring, Alert limits per server (Super Users). For each server a Super User can set when an alert starts: seconds blocked by a lock, idle in a transaction, a query running, percent of connections used, database growth percent and minimum growth in MB. A field left empty uses the installation's value (the `PGDAS_WATCH_*` settings); "Use the installation's values" clears the server's own. Changes are audited and apply to the next check.
