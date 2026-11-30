@@ -54,4 +54,28 @@ jobs:
       - name: Check
         run: python manage.py check
       - name: Tests
-        run: python manage.py test --noinput
+        run: |
+          set -o pipefail
+          python manage.py test --noinput 2>&1 | tee test.log
+      # The full log needs a GitHub sign-in to read; this puts the failing tests and their last error line on the run's page.
+      - name: Say which tests failed
+        if: failure()
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+          log = pathlib.Path("test.log")
+          text = log.read_text(errors="replace") if log.exists() else ""
+          found = []
+          for block in re.split(r"\n={50,}\n", text)[1:]:
+              lines = [l for l in block.split("\nRan ")[0].splitlines() if l.strip() and set(l.strip()) != {"-"}]
+              if lines:
+                  found.append(lines[0] + " :: " + lines[-1][:300])
+          if not found:
+              found = [l[:300] for l in text.strip().splitlines()[-9:]]
+          clean = lambda s: s.replace("%", "%25").replace("\r", "")
+          for line in found[:9]:                      # GitHub shows at most 10 error annotations for a step
+              print("::error::" + clean(line))
+          if len(found) > 9:
+              print("::error::" + "%0A".join(clean(f.split(" :: ")[0]) for f in found[9:])[:3500])
+          pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("```\n" + "\n".join(found[:200]) + "\n```\n")
+          PY
