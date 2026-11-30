@@ -438,6 +438,9 @@ def _rows_request(request, pk):
         require(request.user, "read", server=server, database=database)
         if not _can_rows(request.user, server, database):
             raise PermissionDenied(refusal_message(request.user, "update", server=server, database=database))
+        for group, action in (("edits", "update"), ("inserts", "insert"), ("deletes", "delete")):      # each kind of change needs its own permission
+            if data.get(group):
+                require(request.user, action, server=server, database=database)
     except PermissionDenied as error:
         return None, None, _refuse(str(error) or "Not allowed.")
     request.pgdas_database = database
