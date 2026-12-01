@@ -182,6 +182,10 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG
                     else "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+if sys.argv[1:2] == ["test"]:
+    # Tests look for the scripts and styles by name and run without collectstatic: plain names, whether debug is on or off.
+    # (A running server keeps the hashed, compressed names above.)
+    STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"

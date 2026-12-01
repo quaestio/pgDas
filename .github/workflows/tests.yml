@@ -36,7 +36,6 @@ jobs:
       PGDAS_TEST_PG_PORT: "5432"
       PGDAS_TEST_PG_USER: postgres
       PGDAS_TEST_PG_PASSWORD: postgres
-      PGDAS_SERVER_NETWORKS: any
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,6 +52,9 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Check
         run: python manage.py check
+      # The tests do not need this (they use plain file names); it checks that an installation's collectstatic works.
+      - name: Collect static files
+        run: python manage.py collectstatic --noinput
       - name: Tests
         run: |
           set -o pipefail
