@@ -246,6 +246,7 @@ class FooterTests(TestCase):
         self.assertIn(f"Version: {settings.PGDAS_VERSION}", footer)
         self.assertIn("PGDAS contributors", footer)
         self.assertIn("PostgreSQL Database Access System", footer)
+        self.assertIn('<a href="https://pgdas.org/en/donate" target="_blank" rel="noopener noreferrer"', footer)      # opens in a new window
         self.assertGreater(main.index("<footer"), main.index('class="content"'))                    # after the content ...
         self.assertTrue(main[:main.index("<footer")].rstrip().endswith("</div>"))                    # ... right after the content block closed
         self.assertEqual(html.count(f"Version: {settings.PGDAS_VERSION}"), 1)
