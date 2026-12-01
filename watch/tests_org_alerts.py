@@ -181,9 +181,9 @@ class Receiver(HTTPServer):
 def handler(status, location=None, seen=None):
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
-            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))    # always: closing with unread data resets the connection on Windows
             if seen is not None:
-                seen.append(self.rfile.read(length).decode())
+                seen.append(body.decode())
             self.send_response(status)
             if location:
                 self.send_header("Location", location)

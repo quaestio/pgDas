@@ -21,7 +21,7 @@ if not SECRET_KEY:
     SECRET_KEY = "insecure-development-key-do-not-use-in-production"
 
 # The release number shown in the footer of every page (and tagged in git as v<number>). See CHANGELOG.md.
-PGDAS_VERSION = "1.0.0"
+PGDAS_VERSION = "1.1.0"
 
 ALLOWED_HOSTS = env_list("PGDAS_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("PGDAS_CSRF_TRUSTED_ORIGINS")
