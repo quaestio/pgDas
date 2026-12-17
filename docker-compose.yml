@@ -26,6 +26,11 @@ services:
       db:
         condition: service_healthy
         required: false
+    # Every PGDAS_* setting in .env (email, alerts, PGDAS_PUBLIC_URL, limits, ...) reaches the container. The values listed under
+    # `environment` below win over .env. Do not put machine-only settings in that .env, such as PGDAS_PG_BIN with a Windows path.
+    env_file:
+      - path: .env
+        required: false
     environment:
       PGDAS_SECRET_KEY: ${PGDAS_SECRET_KEY:?Set PGDAS_SECRET_KEY in .env}
       PGDAS_ALLOWED_HOSTS: ${PGDAS_ALLOWED_HOSTS:-localhost,127.0.0.1}

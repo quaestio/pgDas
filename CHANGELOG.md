@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Fixed
+- Docker Compose now passes the settings in `.env` (email, alerts, `PGDAS_PUBLIC_URL`, limits) into the container. Before, only a few were passed.
+
 ## [1.1.0] - 2026-12-01
 
 **Upgrading from 1.0.0:** run `python manage.py migrate`. On a **shared** installation, alerts also need new recipients. Both are
