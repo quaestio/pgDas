@@ -61,7 +61,7 @@
             <a class="btn" href="{% url 'backup_download' b.pk %}">Download</a>
             {% if user.is_staff %}<a class="btn" href="{% url 'backup_contents' b.pk %}">Contents</a>
             <details><summary class="btn">Restore…</summary>
-              <form method="post" action="{% url 'backup_restore' b.pk %}" class="row-form">{% csrf_token %}
+              <form method="post" action="{% url 'backup_restore' b.pk %}" class="row-form restore-form">{% csrf_token %}
                 <select name="target" aria-label="Where to restore"><option value="new">into a new database</option><option value="empty">into an existing empty database</option></select>
                 <input type="text" name="new_name" placeholder="database name" required aria-label="Database name">
                 <details><summary class="muted">Options: only some schemas, structure only, owners</summary>

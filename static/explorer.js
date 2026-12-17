@@ -341,7 +341,8 @@
     rootItem.expand();                       // other pages: just list the servers; clicking a node goes to the browser
   } else if (start) {
     rootItem.expand();
-    openPath(start);
+    var wanted = new URLSearchParams(window.location.search).get("tab");       // a link may ask for a tab (Search: the column that matched)
+    openPath(start).then(function (item) { if (item && wanted && /^[a-z]+$/.test(wanted)) showDetail(lastQuery + "&tab=" + wanted); });
   } else {
     rootItem.row.click();
   }

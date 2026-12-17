@@ -218,6 +218,10 @@ th[data-sort="n"] { text-align: right; }
 .bad-text { color: #ff7b8d; }
 .row-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .row-form input { height: 34px; padding: 0 10px; }
+.restore-form { min-width: 320px; flex-direction: column; align-items: stretch; }       /* the restore choices read as one column, not squeezed beside the buttons */
+.restore-form select { height: 34px; padding: 0 8px; }
+.restore-form label:not(.dlg-check) { display: block; }
+.restore-form details > summary { cursor: pointer; margin: 4px 0; }
 
 .alerts { list-style: none; margin: 8px 0 0; padding: 0; }
 .alerts li { padding: 9px 0; border-top: 1px solid #12507a; }
