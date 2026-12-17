@@ -13,3 +13,7 @@ data/
 *.sqlite3-shm
 
 deploy/
+
+# Backup copies of the settings file hold passwords
+.env.bak*
+.env.*.bak
