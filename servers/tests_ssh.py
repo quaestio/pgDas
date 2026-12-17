@@ -229,7 +229,7 @@ class PopupEndpointTests(TestCase):
         self.assertEqual((saved.status_code, saved.json()["ok"]), (200, True))
         server = ServerConnection.objects.get(name="Prod")
         self.assertEqual(server.get_password(), "pw")
-        self.assertNotIn("pw", server.password_encrypted)
+        self.assertNotEqual("pw", server.password_encrypted)            # (not "pw" in it: random base64 text can contain those two letters)
         self.assertTrue(OrganizationServer.objects.filter(server=server, organization=self.org).exists())
         self.assertTrue(AuditEntry.objects.filter(action="server.add").exists())
 
