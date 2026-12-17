@@ -17,7 +17,7 @@ from access_control.policy import require, permits, filter_databases, refusal_me
 from access_control.sql_policy import authorize
 from django.core.exceptions import PermissionDenied
 
-from . import changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree
+from . import changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree, xlsx
 
 TAB_LABELS = {"properties": "Properties", "partitions": "Partitions", "columns": "Columns", "constraints": "Constraints", "indexes": "Indexes",
               "triggers": "Triggers", "data": "Data", "sql": "Create statement"}
@@ -334,6 +334,26 @@ def database_tables(request, pk):
     except pg.PgError as error:
         return JsonResponse({"error": str(error)}, status=502)
     return JsonResponse({"tables": found})
+
+
+@login_required
+@require_POST
+def import_parse(request, pk):
+    """Read the cells of an Excel sheet for the import dialog. Nothing is stored and nothing reaches the database: the dialog then sends the
+    rows through the same review as every other import. Needs the permission to add rows to that database."""
+    server = get_object_or_404(runtime.servers(), pk=pk)
+    database = request.POST.get("db") or ""
+    require(request.user, "insert", server=server, database=database)
+    upload = request.FILES.get("file")
+    if upload is None:
+        return JsonResponse({"error": "Choose a file."}, status=400)
+    if upload.size > xlsx.MAX_BYTES:
+        return JsonResponse({"error": "That file is larger than 5 MB. Split it into smaller files."}, status=400)
+    try:
+        sheets, chosen, rows = xlsx.read(upload, request.POST.get("sheet") or None)
+    except xlsx.WorkbookError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    return JsonResponse({"sheets": sheets, "sheet": chosen, "rows": rows, "cut": len(rows) > xlsx.MAX_ROWS - 1})
 
 
 def _search_databases(user, server, only=""):

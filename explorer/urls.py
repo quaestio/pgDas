@@ -20,6 +20,7 @@ urlpatterns = [
     path("c/<sid:pk>/maintenance/", views.maintenance_run, name="maintenance_run"),
     path("c/<sid:pk>/types/", views.column_types, name="column_types"),
     path("c/<sid:pk>/tables/", views.database_tables, name="database_tables"),
+    path("c/<sid:pk>/import/parse/", views.import_parse, name="import_parse"),
     path("c/<sid:pk>/search/", views.search_page, name="search"),
     path("c/<sid:pk>/search/run/", views.search_run, name="search_run"),
 ]

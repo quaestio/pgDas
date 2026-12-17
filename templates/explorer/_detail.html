@@ -174,7 +174,7 @@
         <td class="muted" data-v="{{ t.last_analyze|date:'U' }}">{% if t.has_stats %}{{ t.last_analyze|date:"Y-m-d H:i"|default:"never" }}{% else %}—{% endif %}</td>
         {% else %}<td class="muted">{% if t.kind == "view" or t.kind == "sequence" %}—{% else %}{{ t.estimate|default_if_none:"not analyzed yet" }}{% endif %}</td>{% endif %}
         <td class="row-actions"><a class="btn" href="#" data-open-table="{{ t.name }}" data-kind="{{ t.kind }}" data-server="{{ server.sid }}" data-db="{{ node.db }}" data-schema="{{ node.schema }}">Details</a>
-          {% if structure and t.kind == "table" %}<a class="btn" href="#" data-import-table="{{ t.name }}" data-kind="{{ t.kind }}" data-server="{{ server.sid }}" data-db="{{ node.db }}" data-schema="{{ node.schema }}" title="Import rows from a CSV file into {{ t.name }}">Import</a>{% endif %}
+          {% if structure and t.kind == "table" %}<a class="btn" href="#" data-import-table="{{ t.name }}" data-kind="{{ t.kind }}" data-server="{{ server.sid }}" data-db="{{ node.db }}" data-schema="{{ node.schema }}" title="Import rows from a CSV, JSON or Excel file into {{ t.name }}">Import</a>{% endif %}
           {% if can_export and t.kind != "sequence" %}<span class="row-export"><span class="muted">Export</span>
             {% for format, label in export_formats %}<a class="btn" href="{% url 'table_export' server.pk %}?db={{ node.db|urlencode }}&amp;schema={{ node.schema|urlencode }}&amp;table={{ t.name|urlencode }}&amp;format={{ format }}" title="Download {{ t.name }} as {{ label }}" download>{{ label }}</a>{% endfor %}</span>{% endif %}</td></tr>
       {% empty %}<tr><td colspan="{% if stats %}12{% else %}4{% endif %}" class="muted">None in this schema.</td></tr>{% endfor %}</tbody>
@@ -332,7 +332,7 @@
     </table></div></div>
   {% elif tab == "data" and data.grid_json %}
     <div data-grid="{{ data.grid_json }}">
-      <div class="grid-bar"><button type="button" class="btn" data-grid-add>+ Add row</button><button type="button" class="btn" data-import-csv>Import CSV…</button>{% include "explorer/_export_links.html" %}
+      <div class="grid-bar"><button type="button" class="btn" data-grid-add>+ Add row</button><button type="button" class="btn" data-import-csv>Import…</button>{% include "explorer/_export_links.html" %}
         <span class="muted">Double-click a cell to edit it. Tick rows to delete them. Nothing is saved until you press Save.</span>
         <span class="grid-actions"><span class="muted" data-grid-count></span>
           <button type="button" class="btn" data-grid-discard disabled>Discard</button>

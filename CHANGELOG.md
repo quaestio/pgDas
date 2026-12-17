@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Search** (the Search button on a server): find a table, view, column, function, procedure, sequence, index or schema by part of its name,
   in every database you may read or in one. Only names are read, never data; each match opens in the Object Browser.
 
+- **Import from JSON, JSON Lines and Excel (.xlsx)** as well as CSV. JSON keys become the column names; an Excel sheet is chosen in the
+  dialog and its dates arrive as ISO 8601 text. The same mapping, preview and review as before: nothing is saved until you confirm, and
+  the whole import can be undone from the audit log. Excel files are read by PGDAS with the Python standard library only (no macros or
+  formulas are run; the file is checked for size first).
+
 ### Fixed
 - The Windows installer wrote `.env` with a byte-order mark; it is now plain UTF-8.
 - Docker Compose now passes the settings in `.env` (email, alerts, `PGDAS_PUBLIC_URL`, limits) into the container. Before, only a few were passed.
