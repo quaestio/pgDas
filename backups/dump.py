@@ -194,36 +194,154 @@ def _schemas_of_tables(backup):
     return sorted(s for s in found if s != "public" and not s.startswith("pg_"))
 
 
-def restore_backup(backup, new_name, user):
-    """Restore into a NEW database, so nothing existing is overwritten."""
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_$]{0,62}")
+TARGETS = ("new", "empty")
+# One line of `pg_restore --list`: "233; 1259 16504 TABLE pgdas_w parent postgres" (a schema has "-" where the schema goes).
+TOC_LINE = re.compile(r"^\d+; \d+ \d+ (TABLE DATA|TABLE|SCHEMA|VIEW|MATERIALIZED VIEW|SEQUENCE|FUNCTION|PROCEDURE) (\S+) (.+) (\S+)$")
+# Nothing of the person's own in a database: no tables, views, sequences, routines, types, extensions or schemas but public.
+EMPTY_CHECK = """SELECT
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f', 'c'))
+  + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema')
+  + (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+       WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema' AND t.typtype IN ('e', 'd', 'r', 'm'))
+  + (SELECT count(*) FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public'))
+  + (SELECT count(*) FROM pg_extension WHERE extname <> 'plpgsql')"""
+
+
+def _names(text, label):
+    found = []
+    for part in re.split(r"[\s,]+", text or ""):
+        if part and part not in found:
+            if not IDENTIFIER.fullmatch(part):
+                raise PgError(f'"{part[:40]}" is not a valid {label}. Use letters, digits and underscores only.')
+            found.append(part)
+    return found
+
+
+def parse_restore(target="new", schemas="", structure_only=False, keep_owners=False):
+    """What the restore form asked for: where to restore, which schemas only, with or without rows, with or without owners.
+    Single tables cannot be picked out of a finished backup (pg_restore leaves their keys and indexes behind): back up "only these
+    tables" instead."""
+    if target not in TARGETS:
+        raise PgError("Choose where to restore: a new database, or an existing empty one.")
+    chosen = _names(schemas, "schema name")
+    if len(chosen) > MAX_PATTERNS:
+        raise PgError(f"Choose at most {MAX_PATTERNS} schemas.")
+    return {"target": target, "schemas": chosen, "structure_only": bool(structure_only), "keep_owners": bool(keep_owners)}
+
+
+def describe_restore(options):
+    parts = [f"into {'an existing empty' if options['target'] == 'empty' else 'a new'} database"]
+    if options["schemas"]:
+        parts.append("only schemas: " + ", ".join(options["schemas"]))
+    if options["structure_only"]:
+        parts.append("structure only")
+    if options["keep_owners"]:
+        parts.append("with owners and privileges")
+    return " · ".join(parts)
+
+def contents(backup):
+    """What a backup file holds, from its table of contents: {schemas, tables [(schema, name, has rows)], views, sequences, routines}."""
+    if not backup.available:
+        raise PgError("The backup file is not available.")
+    listing = _run([tool("pg_restore"), "--list", str(backup.path)], backup.server, output=True)
+    schemas, tables, data, views, sequences, routines = set(), set(), set(), [], [], 0
+    for line in listing.splitlines():
+        found = TOC_LINE.match(line)
+        if not found:
+            continue
+        kind, schema, name, _owner = found.groups()
+        if kind == "SCHEMA":
+            schemas.add(name)
+            continue
+        schemas.add(schema)
+        if kind == "TABLE":
+            tables.add((schema, name))
+        elif kind == "TABLE DATA":
+            data.add((schema, name))
+        elif kind in ("VIEW", "MATERIALIZED VIEW"):
+            views.append((schema, name))
+        elif kind == "SEQUENCE":
+            sequences.append((schema, name))
+        else:
+            routines += 1
+    return {"schemas": sorted(schemas), "tables": [(s, t, (s, t) in data) for s, t in sorted(tables)], "views": sorted(views),
+            "sequences": sorted(sequences), "routines": routines}
+
+
+def _check_empty(server, name):
+    try:
+        with pg.connect(server, name) as conn:
+            busy = conn.execute(EMPTY_CHECK).fetchone()[0]
+    except PgError as error:
+        raise PgError(f'The database "{name}" could not be opened: {error}')
+    if busy:
+        raise PgError(f'The database "{name}" is not empty ({busy} object{"s" if busy != 1 else ""} of its own). Restore only goes into a new database or an empty one, so nothing is overwritten.')
+
+
+def _check_selection(backup, options):
+    """Refuse a choice the backup cannot satisfy (pg_restore would quietly restore nothing)."""
+    held = contents(backup)
+    missing = [s for s in options["schemas"] if s not in held["schemas"]]
+    if missing:
+        raise PgError("This backup does not hold: " + ", ".join(missing) + ". Open Contents to see what it holds.")
+
+
+def restore_backup(backup, new_name, user, options=None):
+    """Restore into a NEW database, or into an existing EMPTY one, so nothing existing is overwritten. `options` is from parse_restore."""
+    options = options or parse_restore()
     if not backup.available:
         raise PgError("The backup file is not available.")
     server = backup.server
     if server is None:
         raise PgError("The server of this backup is no longer saved.")
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,62}", new_name or ""):
-        raise PgError("Give the new database a plain name: letters, digits and underscores, not starting with a digit.")
-    with pg.connect_maintenance(server, avoid=new_name, writable=True) as conn:
-        if conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (new_name,)).fetchone():
-            raise PgError(f'The database "{new_name}" already exists. Restore goes into a new database; pick another name.')
-        conn.execute(f'CREATE DATABASE "{new_name}"')
-    try:
-        if backup.options.get("tables") and not backup.options.get("schemas"):
-            with pg.connect_rw(server, new_name) as conn:
-                for schema in _schemas_of_tables(backup):
-                    conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema.strip('"').replace('""', '"'))))
-                conn.commit()
-        # A full backup must restore without a single error. One that left things out may name what is missing (a foreign key to a
-        # table whose data was skipped, a trigger's function in a schema that was not saved), so there errors are only reported.
-        warnings = _run([tool("pg_restore"), *_connection_args(server), "-d", new_name, "--no-password", "--no-owner", "--no-privileges",
-                         *([] if backup.partial else ["--exit-on-error"]), str(backup.path)], server, tolerate=backup.partial)
-    except PgError as error:
+    if not IDENTIFIER.fullmatch(new_name or ""):
+        raise PgError("Give the database a plain name: letters, digits and underscores, not starting with a digit.")
+    selection = bool(options["schemas"])
+    if selection:
+        _check_selection(backup, options)
+    if options["target"] == "empty":
+        _check_empty(server, new_name)
+    else:
         with pg.connect_maintenance(server, avoid=new_name, writable=True) as conn:
-            conn.execute(f'DROP DATABASE IF EXISTS "{new_name}" WITH (FORCE)')
-        record(user, "backup.restore", server, f"Restore of backup #{backup.pk} into {new_name} failed: {error}", ok=False)
+            if conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (new_name,)).fetchone():
+                raise PgError(f'The database "{new_name}" already exists. Pick another name, or restore into an existing empty database.')
+            conn.execute(f'CREATE DATABASE "{new_name}"')
+    # A full backup must restore without a single error. One that left things out, or a restore of only some of it, may name what is
+    # missing (a foreign key to a table that was not restored, a trigger's function in a schema that was not saved), so there errors are
+    # only reported.
+    tolerant = backup.partial or selection
+    base = [tool("pg_restore"), *_connection_args(server), "-d", new_name, "--no-password"]
+    if not options["keep_owners"]:
+        base += ["--no-owner", "--no-privileges"]
+    if options["structure_only"]:
+        base.append("--schema-only")
+    if not tolerant:
+        base.append("--exit-on-error")
+        if options["target"] == "empty":
+            base.append("--single-transaction")                 # an empty database that fails stays as empty as it was
+    try:
+        if selection or (backup.options.get("tables") and not backup.options.get("schemas")):
+            wanted = options["schemas"] if selection else _schemas_of_tables(backup)           # pg_restore does not create the schema it is asked for
+            with pg.connect_rw(server, new_name) as conn:
+                for schema in dict.fromkeys(wanted):
+                    if schema != "public":
+                        conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema.strip('"').replace('""', '"'))))
+                conn.commit()
+        runs = [[str(backup.path)]]
+        if selection:
+            runs = [[f"--schema={s}", str(backup.path)] for s in options["schemas"]]
+        warnings = "\n".join(_run([*base, *run], server, tolerate=tolerant) or "" for run in runs)
+    except PgError as error:
+        if options["target"] == "new":
+            with pg.connect_maintenance(server, avoid=new_name, writable=True) as conn:
+                conn.execute(f'DROP DATABASE IF EXISTS "{new_name}" WITH (FORCE)')
+        record(user, "backup.restore", server, f"Restore of backup #{backup.pk} ({describe_restore(options)}) into {new_name} failed: {error}", ok=False)
         raise
-    record(user, "backup.restore", server, f"Restored backup #{backup.pk} ({backup.database}) into new database {new_name}")
-    return (warnings or "").strip()
+    record(user, "backup.restore", server, f"Restored backup #{backup.pk} ({backup.database}) into {'existing empty' if options['target'] == 'empty' else 'new'} database {new_name}"
+           + (f" ({describe_restore(options)})" if options != parse_restore(options["target"]) else ""))
+    return warnings.strip()
 
 
 def delete_backup(backup, user):

@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the whole import can be undone from the audit log. Excel files are read by PGDAS with the Python standard library only (no macros or
   formulas are run; the file is checked for size first).
 
+- **Restore options:** restore into a new database **or an existing empty one** (anything else is refused, so nothing is overwritten),
+  only some schemas, structure only (no rows), and with owners and privileges kept. **Contents** on each backup lists its schemas and
+  tables and whether their rows are in the file. Single tables are chosen when the backup is made ("only these tables"), because a
+  finished backup cannot give a table back with its keys and indexes.
+
 ### Fixed
 - The Windows installer wrote `.env` with a byte-order mark; it is now plain UTF-8.
 - Docker Compose now passes the settings in `.env` (email, alerts, `PGDAS_PUBLIC_URL`, limits) into the container. Before, only a few were passed.

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Backup contents · PGDAS{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'backups.css' %}">
+<div class="title-row"><div><div class="eyebrow">CONSOLE / <a href="{% url 'backup_list' %}">BACKUPS</a> / <span>CONTENTS</span></div><h1>What is in this backup</h1>
+  <p class="muted">{{ backup.server_name }} · {{ backup.database }} · {{ backup.created_at|date:"Y-m-d H:i" }} UTC{% if backup.options_text %} · {{ backup.options_text }}{% endif %}</p></div>
+  <div><a class="btn" href="{% url 'backup_list' %}">← Backups</a></div></div>
+<section class="panel pad scroll">
+  <h2>Schemas</h2>
+  <p>{% for s in held.schemas %}<code>{{ s }}</code>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">None.</span>{% endfor %}</p>
+  <h2>Tables</h2>
+  <table><thead><tr><th>TABLE</th><th>ROWS IN THE BACKUP</th></tr></thead>
+    <tbody>{% for schema, name, has_rows in held.tables %}<tr><td><code>{{ schema }}.{{ name }}</code></td><td>{% if has_rows %}<span class="badge ok">yes</span>{% else %}<span class="badge">structure only</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="2" class="muted">No tables.</td></tr>{% endfor %}</tbody></table>
+  <p class="muted" style="margin-top:12px">{{ held.views|length }} view{{ held.views|length|pluralize }}, {{ held.sequences|length }} sequence{{ held.sequences|length|pluralize }}, {{ held.routines }} function{{ held.routines|pluralize }} and procedure{{ held.routines|pluralize }}.
+    When you restore only some of it, write the schemas as <code>sales, billing</code>.</p>
+</section>
+{% endblock %}

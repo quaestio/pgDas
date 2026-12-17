@@ -56,7 +56,8 @@ the [accounts and permissions guide](docs/permissions.md).
 - One Object Browser tree: servers, databases, roles, tablespaces, catalogs, extensions, event triggers, publications, schemas,
   tables, views, materialized views, functions, procedures, sequences, types and domains. Every object has Properties and its
   `CREATE` SQL (never with a password).
-- Tables with statistics (rows, size, dead rows, scans, last vacuum and analyze) and **Import** / **Export** (CSV, JSON, SQL).
+- Tables with statistics (rows, size, dead rows, scans, last vacuum and analyze) and **Import** (CSV, JSON, JSON Lines, Excel) / **Export** (CSV, JSON, SQL).
+- **Search** a server for a table, column or function by part of its name, across the databases you may read.
 
 **Query and change**
 - SQL runner: read queries run in a `READ ONLY` transaction with a timeout and a row cap; coloured keywords, hints, a query
@@ -178,8 +179,9 @@ back, run for real only if what you were shown is still true, and recorded in th
 
 ## Backups
 
-**Backups** makes a `pg_dump` custom-format file now or on a schedule (every N hours, keep the newest M). A restore always goes into a
-**new** database, so nothing is overwritten; owners and privileges are not restored. You can limit a backup to some schemas or
+**Backups** makes a `pg_dump` custom-format file now or on a schedule (every N hours, keep the newest M). A restore goes into a
+**new** database or an **empty** one, so nothing is overwritten; you can restore only some schemas or only the structure, and owners and
+privileges are kept only if you ask. **Contents** shows what a backup holds. You can limit a backup to some schemas or
 tables, leave out the data of big tables, and choose the compression level. Super Users restore, delete and schedule; employees may
 create or download only if you allow it. Set `PGDAS_PG_BIN` if `pg_dump` is not on `PATH` and `PGDAS_BACKUP_DIR` for the files
 (default `data/backups`), and copy that folder off the machine.

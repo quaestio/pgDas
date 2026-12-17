@@ -130,14 +130,30 @@ def backup_restore(request, pk):
         return _back()
     name = request.POST.get("new_name", "").strip()
     try:
-        warnings = dump.restore_backup(backup, name, request.user)
+        options = dump.parse_restore(request.POST.get("target", "new"), request.POST.get("only_schemas", ""),
+                                     request.POST.get("structure_only") == "1", request.POST.get("keep_owners") == "1")
+        warnings = dump.restore_backup(backup, name, request.user, options)
     except PgError as error:
         messages.error(request, f"Could not restore: {error}")
     else:
-        note = (" This backup left something out, so anything that needed it may be missing; PostgreSQL's warnings follow."
-                if backup.partial else "")
-        messages.success(request, f"Restored into the new database {name}.{note}" + (f" PostgreSQL said: {warnings[-600:]}" if warnings else ""))
+        left_out = backup.partial or options["schemas"]
+        note = (" Something was left out, so anything that needed it may be missing; PostgreSQL's warnings follow." if left_out else "")
+        where = "the existing empty database" if options["target"] == "empty" else "the new database"
+        messages.success(request, f"Restored into {where} {name} ({dump.describe_restore(options)}).{note}" + (f" PostgreSQL said: {warnings[-600:]}" if warnings else ""))
     return _back()
+
+
+@login_required
+@staff_required
+def backup_contents(request, pk):
+    """What a backup file holds (schemas, tables and whether their rows are in it), to choose what to restore."""
+    backup = get_object_or_404(runtime.backups(), pk=pk)
+    try:
+        held = dump.contents(backup)
+    except PgError as error:
+        messages.error(request, f"Could not read the backup: {error}")
+        return _back()
+    return render(request, "backups/contents.html", {"backup": backup, "held": held})
 
 
 @login_required

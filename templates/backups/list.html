@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{% static 'backups.css' %}">
 <link rel="stylesheet" href="{% static 'confirm.css' %}">
 <div class="title-row"><div><div class="eyebrow">CONSOLE / <span>BACKUPS</span></div><h1>Backups</h1>
-  <p class="muted">Each backup is a <code>pg_dump</code> file (custom format) kept on this machine. Restore always goes into a <b>new</b> database, so nothing existing is overwritten.</p></div></div>
+  <p class="muted">Each backup is a <code>pg_dump</code> file (custom format) kept on this machine. Restore goes into a <b>new</b> database or an <b>empty</b> one, so nothing existing is overwritten.</p></div></div>
 
 <section class="panel pad">
   <h2>Back up now</h2>
@@ -59,9 +59,17 @@
           {% if b.available %}
           <div class="record-actions">
             <a class="btn" href="{% url 'backup_download' b.pk %}">Download</a>
-            {% if user.is_staff %}<details><summary class="btn">Restore…</summary>
+            {% if user.is_staff %}<a class="btn" href="{% url 'backup_contents' b.pk %}">Contents</a>
+            <details><summary class="btn">Restore…</summary>
               <form method="post" action="{% url 'backup_restore' b.pk %}" class="row-form">{% csrf_token %}
-                <input type="text" name="new_name" placeholder="new database name" required aria-label="New database name">
+                <select name="target" aria-label="Where to restore"><option value="new">into a new database</option><option value="empty">into an existing empty database</option></select>
+                <input type="text" name="new_name" placeholder="database name" required aria-label="Database name">
+                <details><summary class="muted">Options: only some schemas, structure only, owners</summary>
+                  <label>Only these schemas<input type="text" name="only_schemas" placeholder="all schemas (or: sales, billing)"></label>
+                  <label class="dlg-check"><input type="checkbox" name="structure_only" value="1"> Structure only (tables and the rest, but no rows)</label>
+                  <label class="dlg-check"><input type="checkbox" name="keep_owners" value="1"> Keep owners and privileges (those roles must exist on the server)</label>
+                  <p class="muted">Open <b>Contents</b> to see the schemas and tables in this backup. To get single tables back, make the backup of &ldquo;only these tables&rdquo; in the first place.</p>
+                </details>
                 <input type="text" name="confirm" placeholder="type {{ restore_word }}" required autocomplete="off" aria-label="Type {{ restore_word }} to confirm">
                 <button class="btn danger" type="submit">Restore</button>
               </form>
