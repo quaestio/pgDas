@@ -4,6 +4,17 @@ Read the [changelog](CHANGELOG.md) for what each version changes. Your version i
 
 Upgrading changes only PGDAS's own database. Nothing is changed on the PostgreSQL servers you manage.
 
+## 1.1.0 to 1.2.0
+
+No database changes and no new Python packages are needed, but back up first as below.
+
+1. Stop PGDAS and back up PGDAS's own database and `.env` (see step 1 of the next section).
+2. `git fetch --tags` and `git checkout v1.2.0` (or download the v1.2.0 source and keep your `.env` and `data/`).
+3. Run `pip install -r requirements.txt` and `python manage.py collectstatic --noinput`; running `python manage.py migrate` is harmless.
+4. Start PGDAS. The footer shows **Version: 1.2.0**.
+
+Going back is just checking out v1.1.0 again; nothing in the database changed.
+
 ## 1.0.0 to 1.1.0
 
 Allow a few minutes with PGDAS stopped. The Python packages are the same as in 1.0.0.

@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-17
+
+**Upgrading from 1.1.0:** no database changes; update the files and restart. See [UPGRADING.md](UPGRADING.md).
+
 ### Added
 - **Search** (the Search button on a server): find a table, view, column, function, procedure, sequence, index or schema by part of its name,
   in every database you may read or in one. Only names are read, never data; each match opens in the Object Browser.
@@ -24,6 +28,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Fixed
 - The Windows installer wrote `.env` with a byte-order mark; it is now plain UTF-8.
 - Docker Compose now passes the settings in `.env` (email, alerts, `PGDAS_PUBLIC_URL`, limits) into the container. Before, only a few were passed.
+- Object Browser links that name a tab (Search results for a column) now open that tab; the restore form is readable in the Backups table.
 
 ## [1.1.0] - 2026-12-01
 
@@ -86,6 +91,7 @@ The first release of PGDAS, the PostgreSQL Database Access System: a web admin f
 ### Security
 - Changing `PGDAS_SECRET_KEY` (or `PGDAS_ENCRYPTION_KEY`) makes saved passwords unreadable and old server links stop working.
 
-[Unreleased]: https://github.com/quaestio/pgDas/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/quaestio/pgDas/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/quaestio/pgDas/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/quaestio/pgDas/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/quaestio/pgDas/releases/tag/v1.0.0

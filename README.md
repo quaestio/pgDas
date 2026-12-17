@@ -6,7 +6,7 @@ A web admin for PostgreSQL where **you decide what each person may do on each da
 every change before it runs, keep an audit log, take backups and watch the health of your databases. Built with Django; nothing is
 installed on the PostgreSQL servers you manage.
 
-**Version 1.1.0** ([changelog](CHANGELOG.md) · [upgrading](UPGRADING.md) · [security](SECURITY.md)).
+**Version 1.2.0** ([changelog](CHANGELOG.md) · [upgrading](UPGRADING.md) · [security](SECURITY.md)).
 
 ![The Object Browser: a database's tables with their statistics](docs/screenshots/tables.jpg)
 
@@ -240,7 +240,7 @@ Back up PGDAS's database and `.env`, then:
 
 ```bash
 git fetch --tags
-git checkout v1.1.0
+git checkout v1.2.0
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py collectstatic --noinput
