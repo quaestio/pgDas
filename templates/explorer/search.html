@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Search · {{ server.name }} · PGDAS{% endblock %}
+{% block content %}
+<div class="title-row">
+  <div><div class="eyebrow">SERVERS / <span>{{ server.name|upper }}</span> / SEARCH</div><h1>Search {{ server.name }}</h1>
+    <p class="muted">Find a table, column, function and more by part of its name, in every database you may read. Only names are read, never data.</p></div>
+  <div><a class="btn" href="{% url 'server_list' %}?server={{ server.sid }}">← Object browser</a> <a class="btn" href="{% url 'sql_runner' server.pk %}">SQL runner</a></div>
+</div>
+{% if error %}<ul class="messages"><li class="error">{{ error }}</li></ul>{% else %}
+<section class="panel pad" style="max-width:900px">
+  <form id="searchForm" data-url="{% url 'search_run' server.pk %}">
+    <label for="q">Name contains</label>
+    <input type="search" id="q" name="q" minlength="{{ min_length }}" maxlength="100" required autofocus autocomplete="off" placeholder="for example: invoice, created_at, calc_" style="width:100%">
+    <p style="margin-top:10px"><label for="db">Database</label>
+      <select id="db" name="db"><option value="">All {{ databases|length }} database{{ databases|length|pluralize:"s" }} I may read</option>{% for name in databases %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></p>
+    <fieldset style="border:0;padding:0;margin:8px 0">
+      <legend class="muted">Look for</legend>
+      {% for key, label in kinds %}<label style="margin-right:14px"><input type="checkbox" name="kinds" value="{{ key }}"{% if key == 'table' or key == 'view' or key == 'matview' or key == 'column' or key == 'function' or key == 'procedure' %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    </fieldset>
+    <button class="btn primary" type="submit" id="searchButton">Search</button>
+    <span class="muted" id="searchStatus" role="status" aria-live="polite"></span>
+  </form>
+</section>
+<section class="panel pad" id="searchResults" hidden style="margin-top:14px"></section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'search.js' %}"></script>{% endblock %}

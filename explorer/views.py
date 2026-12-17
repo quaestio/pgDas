@@ -17,7 +17,7 @@ from access_control.policy import require, permits, filter_databases, refusal_me
 from access_control.sql_policy import authorize
 from django.core.exceptions import PermissionDenied
 
-from . import changes, exporter, pg, row_edits, server_admin, table_rebuild, tree
+from . import changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree
 
 TAB_LABELS = {"properties": "Properties", "partitions": "Partitions", "columns": "Columns", "constraints": "Constraints", "indexes": "Indexes",
               "triggers": "Triggers", "data": "Data", "sql": "Create statement"}
@@ -334,6 +334,68 @@ def database_tables(request, pk):
     except pg.PgError as error:
         return JsonResponse({"error": str(error)}, status=502)
     return JsonResponse({"tables": found})
+
+
+def _search_databases(user, server, only=""):
+    """The databases a search may look in: those this person may read (PGDAS's gate) that the saved login may connect to (PostgreSQL's)."""
+    with pg.connect(server) as conn:
+        names = [d["name"] for d in filter_databases(user, server, pg.list_databases(conn))]
+    return [only] if only and only in names else ([] if only else names)
+
+
+def _search_link(server, match):
+    """Where in the Object Browser a match is shown."""
+    kind = match["kind"]
+    params = {"server": server.sid, "db": match["database"], "schema": match["schema"]}
+    if kind in ("table", "view", "matview", "sequence"):
+        params.update(type=kind, table=match["name"])
+    elif kind == "foreign":
+        params.update(type="table", table=match["name"])
+    elif kind == "index":
+        params.update(type="table", table=match["parent"], tab="indexes")
+    elif kind == "column":
+        params.update(type={"view": "view", "matview": "matview"}.get(match.get("relation"), "table"), table=match["parent"], tab="columns")
+    elif kind in ("function", "procedure"):
+        params.update(type=kind, oid=match["oid"])
+    else:
+        params.update(type="schema")
+    return reverse("server_list") + "?" + urlencode(params)
+
+
+@login_required
+@require_GET
+def search_page(request, pk):
+    """Search one server for a table, column, function ... by part of its name, across the databases this person may read."""
+    server = get_object_or_404(runtime.servers(), pk=pk)
+    try:
+        databases = _search_databases(request.user, server)
+    except pg.PgError as error:
+        return render(request, "explorer/search.html", {"server": server, "databases": [], "kinds": search.KINDS.items(), "error": str(error)})
+    return render(request, "explorer/search.html", {"server": server, "databases": databases, "kinds": search.KINDS.items(), "min_length": search.MIN_LENGTH})
+
+
+@login_required
+@require_GET
+def search_run(request, pk):
+    server = get_object_or_404(runtime.servers(), pk=pk)
+    term = search.clean(request.GET.get("q"))
+    if len(term) < search.MIN_LENGTH:
+        return JsonResponse({"error": f"Type at least {search.MIN_LENGTH} characters."}, status=400)
+    kinds = [k for k in (request.GET.get("kinds") or "").split(",") if k in search.KINDS] or ["table", "view", "matview", "column", "function", "procedure"]
+    only = request.GET.get("db") or ""
+    try:
+        databases = _search_databases(request.user, server, only)
+    except pg.PgError as error:
+        return JsonResponse({"error": str(error)}, status=502)
+    if only and not databases:
+        raise PermissionDenied(refusal_message(request.user, "read", server=server, database=only))
+    found = search.search_server(lambda name: pg.connect(server, name), databases, term, kinds)
+    for match in found["results"]:
+        match["url"] = _search_link(server, match)
+        match["kind_label"] = search.KINDS[match["kind"]]
+    record(request.user, "catalog.search", server, f"{term} ({', '.join(kinds)}) in {only or 'all readable databases'}: {len(found['results'])} found", ok=True)
+    return JsonResponse({"term": term, "searched": found["searched"], "total": len(databases), "results": found["results"],
+                         "skipped": [{"database": d, "reason": r} for d, r in found["skipped"]], "stopped": found["stopped"]})
 
 
 @login_required

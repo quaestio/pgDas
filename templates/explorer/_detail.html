@@ -35,6 +35,7 @@
   </dl>
   <p style="margin-top:18px">
     <a class="btn" href="{% url 'sql_runner' server.pk %}">SQL runner</a>
+    <a class="btn" href="{% url 'search' server.pk %}">Search</a>
     {% if user.is_staff %}<a class="btn" href="{% url 'server_edit' server.pk %}" data-server-edit="{{ server.sid }}" data-json-url="{% url 'server_json' server.pk %}" data-update-url="{% url 'server_update' server.pk %}">Edit server</a>{% endif %}
     {% include "servers/_unlock_buttons.html" with s=server %}
     {% if user.is_staff %}<a class="btn" href="{% url 'dashboards' %}?server={{ server.sid }}">Dashboards</a> <a class="btn" href="{% url 'monitor' %}">Live sessions</a>{% endif %}
