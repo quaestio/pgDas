@@ -63,7 +63,8 @@ if (-not (Test-Path $envFile)) {
         $text = Get-Content (Join-Path $root ".env.example") -Raw
         $text = $text -replace "(?m)^PGDAS_SECRET_KEY=.*$", "PGDAS_SECRET_KEY=$secret"
         if ($Sqlite) { $text = $text -replace "(?m)^# PGDAS_APP_DB_ENGINE=postgresql", "PGDAS_APP_DB_ENGINE=sqlite" }
-        Set-Content -Path $envFile -Value $text -Encoding UTF8
+        # Windows PowerShell's "-Encoding UTF8" writes a byte-order mark; .env must be plain UTF-8 so its first line is read as it is.
+        [System.IO.File]::WriteAllText($envFile, $text, (New-Object System.Text.UTF8Encoding($false)))
     }
     if (-not $Sqlite) {
         Write-Host "    Edit .env now: set PGDAS_APP_DB_PASSWORD (and the name/host if yours differ), then run this script again." -ForegroundColor Yellow

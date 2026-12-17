@@ -103,7 +103,7 @@ the sign-in ID. Use the virtual environment's Python, not the system one.
 
 **Windows installer:** `powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1` does these steps (add `-Sqlite` to try
 it with one file, `-DryRun` to see what it would do). With `-Tasks`, in an elevated PowerShell, it also registers scheduled tasks
-for the server, `run_watch` and `run_backups`. It has been checked with `-DryRun` only, so read it before using it on a server.
+for the server, `run_watch` and `run_backups`. It has been run for real with `-Sqlite` (twice, on a clean copy); the scheduled-task step has been checked with `-DryRun` only, so read it before using `-Tasks` on a server.
 
 ### With Docker
 

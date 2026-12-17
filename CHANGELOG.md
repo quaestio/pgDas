@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Fixed
+- The Windows installer wrote `.env` with a byte-order mark; it is now plain UTF-8.
 - Docker Compose now passes the settings in `.env` (email, alerts, `PGDAS_PUBLIC_URL`, limits) into the container. Before, only a few were passed.
 
 ## [1.1.0] - 2026-12-01
