@@ -37,8 +37,8 @@ jobs:
       PGDAS_TEST_PG_USER: postgres
       PGDAS_TEST_PG_PASSWORD: postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
