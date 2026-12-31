@@ -18,7 +18,7 @@ from access_control.policy import require, permits, filter_databases, refusal_me
 from access_control.sql_policy import authorize
 from django.core.exceptions import PermissionDenied
 
-from . import bulk_export, changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree, xlsx
+from . import bulk_export, changes, exporter, pg, row_edits, search, server_admin, sql_import, table_rebuild, tree, xlsx
 
 TAB_LABELS = {"properties": "Properties", "partitions": "Partitions", "columns": "Columns", "constraints": "Constraints", "indexes": "Indexes",
               "triggers": "Triggers", "data": "Data", "sql": "Create statement"}
@@ -231,6 +231,10 @@ def detail(request):
                 if with_stats:
                     context["stats"], context["summary"] = True, pg.tables_summary(context["items"], conn)
             context["can_export"], context["export_formats"] = _can_export(request.user, server, db), EXPORT_CHOICES
+            if kind == "tables":
+                context["can_import_sql"] = runtime.is_admin(request.user)
+                context["can_open_sql"] = any(permits(request.user, a, server=server, database=db)
+                                              for a in ("run_sql", "insert", "update", "delete", "truncate", "create", "alter", "drop"))
             if kind in ("tables", "views", "matviews", "sequences") and _can_structure(request.user, server, db):
                 context["structure"] = _structure_json(server, db, schema)
         elif kind in ("functions", "procedures"):
@@ -564,6 +568,40 @@ def rows_execute(request, pk):
 def _can_export(user, server, database):
     """Whoever the access rules let export from this database may download its tables."""
     return permits(user, "export", server=server, database=database)
+
+
+@login_required
+@require_POST
+def import_sql(request, pk):
+    """Run an uploaded .sql file on one database (Super Users). "check" runs it and rolls back; "import" runs and commits."""
+    server = get_object_or_404(runtime.servers(), pk=pk)
+    if not runtime.is_admin(request.user):
+        return JsonResponse({"ok": False, "error": "Importing a .sql file is for Super Users."}, status=403)
+    database, upload = request.POST.get("db", ""), request.FILES.get("file")
+    if not database or upload is None:
+        return JsonResponse({"ok": False, "error": "Choose a .sql file."}, status=400)
+    if not upload.name.lower().endswith(".sql"):
+        return JsonResponse({"ok": False, "error": "Choose a file ending in .sql."}, status=400)
+    if upload.size > sql_import.MAX_BYTES:
+        return JsonResponse({"ok": False, "error": "That file is larger than 20 MB. Use psql for it."}, status=400)
+    request.pgdas_database = database
+    commit = request.POST.get("step") == "import"
+    try:
+        statements = sql_import.parse(upload.read())
+        facts = sql_import.summary(statements)
+        if commit and facts["removes"] and request.POST.get("confirm") != "IMPORT":
+            raise pg.PgError("This file removes things. Type IMPORT in capital letters to confirm.")
+        with pg.connect_rw(server, database) as conn:
+            sql_import.run(conn, statements)
+            if commit:
+                changes._commit_after_recording(conn, server, request.user, "sql.import",
+                                                f"Imported {upload.name} ({facts['statements']} statements) into {database}", facts["statements"],
+                                                {"kind": "sqlfile", "database": database, "file": upload.name}, "imported")
+    except pg.PgError as error:
+        if commit:
+            record(request.user, "sql.import", server, f"Import of {upload.name} into {database} failed: {error}"[:2000], ok=False)
+        return JsonResponse({"ok": False, "error": str(error)}, status=400)
+    return JsonResponse({"ok": True, "imported": commit, **facts})
 
 
 @login_required

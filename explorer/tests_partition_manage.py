@@ -103,9 +103,8 @@ class ManagePartitionTests(ScriptFixture):
 
     def test_each_row_of_a_tables_list_can_be_imported_into_and_exported(self):
         html = self.client.get(reverse("detail"), {"type": "tables", "server": self.server.pk, "db": DB, "schema": "public"}).content.decode()
-        export = reverse("table_export", args=[self.server.pk])
-        for fmt in ("csv", "json", "sql"):
-            self.assertIn(f"{export}?db={DB}&amp;schema=public&amp;table=sales&amp;format={fmt}", html)
+        self.assertIn(f'data-export-open="{reverse("export_tables", args=[self.server.pk])}"', html)
+        self.assertIn('data-table="sales"', html)
         self.assertNotIn('data-import-table="sales"', html)                       # a partitioned table is not imported into from here
         with admin_connect(DB) as conn:
             conn.execute("CREATE TABLE plain (id int PRIMARY KEY)")
