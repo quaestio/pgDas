@@ -599,7 +599,7 @@ def _quote(conn, name):
     return conn.execute("SELECT quote_ident(%s)", (name,)).fetchone()[0]
 
 
-def table_ddl(conn, schema, table):
+def table_ddl(conn, schema, table, foreign_keys=True):
     """A readable CREATE TABLE for a table, rebuilt from the catalogs (PostgreSQL has no built-in for this)."""
     table_info(conn, schema, table)  # raises PgError when missing
     q = lambda name: _quote(conn, name)
@@ -621,7 +621,8 @@ def table_ddl(conn, schema, table):
             line += " NOT NULL"
         lines.append(line)
     constraints = table_constraints(conn, schema, table)
-    lines += [f"    CONSTRAINT {q(c['name'])} {c['definition']}" for c in constraints]
+    lines += [f"    CONSTRAINT {q(c['name'])} {c['definition']}" for c in constraints
+              if foreign_keys or not c["definition"].startswith("FOREIGN KEY")]
     statements = [f"CREATE TABLE {q(schema)}.{q(table)} (\n" + ",\n".join(lines) + "\n);"]
     # Indexes that back a constraint are already part of the CREATE TABLE above.
     owned = {c["name"] for c in constraints}

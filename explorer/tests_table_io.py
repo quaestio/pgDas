@@ -103,10 +103,10 @@ class ExportViewTests(AdminFixture, TestCase):
         self.assertEqual(self.get("csv", table="nope").status_code, 404)
         self.assertEqual(Client().get(reverse("table_export", args=[self.server.pk]), {"db": DB, "schema": "public", "table": "people"}).status_code, 302)
 
-    def test_the_data_tab_offers_the_three_formats(self):
+    def test_the_data_tab_offers_the_export_popup(self):
         html = self.client.get(reverse("detail"), {"type": "table", "server": self.server.pk, "db": DB, "schema": "public", "table": "people", "tab": "data"}).content.decode()
-        for fmt in ("csv", "json", "sql"):
-            self.assertIn(f"&format={fmt}", html)
+        self.assertIn(f'data-export-open="{reverse("export_tables", args=[self.server.pk])}"', html)
+        self.assertIn('data-table="people"', html)
         self.assertIn("data-import-csv", html)
         plain = Client()
         plain.force_login(get_user_model().objects.create_user("pat", password="pw-12345-abc"))

@@ -83,7 +83,7 @@ def _patterns(values, label):
     return found
 
 
-def parse_options(schemas=(), tables="", skip_data="", compression=""):
+def parse_options(schemas=(), tables="", skip_data="", compression="", file_format=""):
     """The options of a backup from what the form sent. Empty means everything, default compression. Raises PgError when invalid."""
     options = {}
     for key, values, label in (("schemas", list(schemas), "schema name"), ("tables", [tables], "table name"), ("skip_data", [skip_data], "table name")):
@@ -98,12 +98,20 @@ def parse_options(schemas=(), tables="", skip_data="", compression=""):
         if not 0 <= level <= 9:
             raise PgError("Compression must be a number from 0 (none) to 9 (smallest).")
         options["compression"] = level
+    if file_format not in ("", "dump", "sql"):
+        raise PgError("Choose the file type: .dump or .sql.")
+    if file_format == "sql":
+        if "compression" in options:
+            raise PgError("Compression is for .dump backups; a .sql file is written as plain text.")
+        options["format"] = "sql"
     return options
 
 
 def describe(options):
     """The options in one line for the Backups page; empty for a plain full backup."""
     parts = []
+    if options.get("format") == "sql":
+        parts.append("SQL script")
     if options.get("schemas"):
         parts.append("only schemas: " + ", ".join(options["schemas"]))
     if options.get("tables"):
@@ -154,9 +162,9 @@ def _run(args, server, tolerate=False, output=False):
     return done.stdout if output else done.stderr
 
 
-def _file_name(server, database, now, pk):
+def _file_name(server, database, now, pk, extension="dump"):
     slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", f"{server.name}_{database}").strip("-")
-    return f"{slug}_{now:%Y%m%d-%H%M%S}_{pk}.dump"             # the id keeps two backups in the same second apart
+    return f"{slug}_{now:%Y%m%d-%H%M%S}_{pk}.{extension}"      # the id keeps two backups in the same second apart
 
 
 def make_backup(server, database, user=None, kind="manual", options=None):
@@ -164,12 +172,13 @@ def make_backup(server, database, user=None, kind="manual", options=None):
     now = timezone.now()
     options = options or {}
     backup = Backup.objects.create(server=server, server_name=server.name, database=database, kind=kind, created_by=user, options=options)
-    backup.filename = _file_name(server, database, now, backup.pk)
+    plain = options.get("format") == "sql"
+    backup.filename = _file_name(server, database, now, backup.pk, "sql" if plain else "dump")
     backup.save(update_fields=["filename"])
     path = backup.path
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        _run([tool("pg_dump"), *_connection_args(server), "-d", database, "-Fc", "--no-password", *_option_args(options), "-f", str(path)], server)
+        _run([tool("pg_dump"), *_connection_args(server), "-d", database, *(("-Fp", "--no-owner", "--no-privileges") if plain else ("-Fc",)), "--no-password", *_option_args(options), "-f", str(path)], server)
         backup.status, backup.size = "ok", path.stat().st_size
     except PgError as error:
         backup.status, backup.error = "failed", str(error)
@@ -183,12 +192,17 @@ def make_backup(server, database, user=None, kind="manual", options=None):
     return backup
 
 
+_CREATE_TABLE = re.compile(r'^CREATE (?:UNLOGGED |FOREIGN )?TABLE ("(?:[^"]|"")+"|[A-Za-z_][\w$]*)\.')
 _TABLE_ENTRY = re.compile(r'\bTABLE(?: DATA)? ("(?:[^"]|"")+"|[A-Za-z_][\w$]*) ')
 
 
 def _schemas_of_tables(backup):
     """`pg_dump --table` saves the tables but not their schemas. The schemas named in the dump's table of contents, so the restore
     can create them first (public already exists in a new database)."""
+    if backup.is_sql:
+        with open(backup.path, encoding="utf-8", errors="replace") as script:
+            found = {m.group(1) for m in map(_CREATE_TABLE.match, script) if m}
+        return sorted(s for s in found if s != "public")
     listing = _run([tool("pg_restore"), "--list", str(backup.path)], backup.server, output=True)
     found = {m.group(1) for line in listing.splitlines() for m in [_TABLE_ENTRY.search(line)] if m}
     return sorted(s for s in found if s != "public" and not s.startswith("pg_"))
@@ -245,6 +259,8 @@ def contents(backup):
     """What a backup file holds, from its table of contents: {schemas, tables [(schema, name, has rows)], views, sequences, routines}."""
     if not backup.available:
         raise PgError("The backup file is not available.")
+    if backup.is_sql:
+        raise PgError("This backup is a .sql script: download it and open it to see what it holds.")
     listing = _run([tool("pg_restore"), "--list", str(backup.path)], backup.server, output=True)
     schemas, tables, data, views, sequences, routines = set(), set(), set(), [], [], 0
     for line in listing.splitlines():
@@ -298,6 +314,8 @@ def restore_backup(backup, new_name, user, options=None):
         raise PgError("The server of this backup is no longer saved.")
     if not IDENTIFIER.fullmatch(new_name or ""):
         raise PgError("Give the database a plain name: letters, digits and underscores, not starting with a digit.")
+    if backup.is_sql and (options["schemas"] or options["structure_only"] or options["keep_owners"]):
+        raise PgError("A .sql backup is restored as a whole, without owners. For those choices make a .dump backup.")
     selection = bool(options["schemas"])
     if selection:
         _check_selection(backup, options)
@@ -317,19 +335,23 @@ def restore_backup(backup, new_name, user, options=None):
         base += ["--no-owner", "--no-privileges"]
     if options["structure_only"]:
         base.append("--schema-only")
-    if not tolerant:
+    if backup.is_sql:
+        base = [tool("psql"), *_connection_args(server), "-d", new_name, "--no-password", "-X", "-q"]
+        if not tolerant:
+            base += ["-v", "ON_ERROR_STOP=1", "--single-transaction"]
+    elif not tolerant:
         base.append("--exit-on-error")
         if options["target"] == "empty":
             base.append("--single-transaction")                 # an empty database that fails stays as empty as it was
     try:
         if selection or (backup.options.get("tables") and not backup.options.get("schemas")):
-            wanted = options["schemas"] if selection else _schemas_of_tables(backup)           # pg_restore does not create the schema it is asked for
+            wanted = options["schemas"] if selection else _schemas_of_tables(backup)           # neither tool creates the schema of a single table
             with pg.connect_rw(server, new_name) as conn:
                 for schema in dict.fromkeys(wanted):
                     if schema != "public":
                         conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema.strip('"').replace('""', '"'))))
                 conn.commit()
-        runs = [[str(backup.path)]]
+        runs = [["-f", str(backup.path)]] if backup.is_sql else [[str(backup.path)]]
         if selection:
             runs = [[f"--schema={s}", str(backup.path)] for s in options["schemas"]]
         warnings = "\n".join(_run([*base, *run], server, tolerate=tolerant) or "" for run in runs)

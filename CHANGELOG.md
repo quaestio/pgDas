@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- **Export popup**: choose one or several tables, CSV, JSON or SQL, and the options (separator, NULL text, header row, structure and/or
+  data, ZIP or gzip), then save a file or view it as text. Several CSV or JSON tables arrive as one ZIP.
+- **Backups as `.sql`**: choose `.dump` or `.sql` when backing up or scheduling. A `.sql` backup is restored as a whole, without owners.
+
 ## [1.2.0] - 2026-12-17
 
 **Upgrading from 1.1.0:** no database changes; update the files and restart. See [UPGRADING.md](UPGRADING.md).

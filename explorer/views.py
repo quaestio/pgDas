@@ -1,10 +1,11 @@
 import json
 import re
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
+import psycopg
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
+from django.http import FileResponse, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -17,7 +18,7 @@ from access_control.policy import require, permits, filter_databases, refusal_me
 from access_control.sql_policy import authorize
 from django.core.exceptions import PermissionDenied
 
-from . import changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree, xlsx
+from . import bulk_export, changes, exporter, pg, row_edits, search, server_admin, table_rebuild, tree, xlsx
 
 TAB_LABELS = {"properties": "Properties", "partitions": "Partitions", "columns": "Columns", "constraints": "Constraints", "indexes": "Indexes",
               "triggers": "Triggers", "data": "Data", "sql": "Create statement"}
@@ -563,6 +564,47 @@ def rows_execute(request, pk):
 def _can_export(user, server, database):
     """Whoever the access rules let export from this database may download its tables."""
     return permits(user, "export", server=server, database=database)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def export_tables(request, pk):
+    """The Export popup: GET lists what can be exported from a schema, POST makes the file. Read-only, recorded, Export permission."""
+    server = get_object_or_404(runtime.servers(), pk=pk)
+    data = request.POST if request.method == "POST" else request.GET
+    database, schema = data.get("db", ""), data.get("schema", "")
+    if not (database and schema):
+        return JsonResponse({"error": "That export was not understood."}, status=400)
+    if not _can_export(request.user, server, database):
+        return JsonResponse({"error": "You are not allowed to export from this database."}, status=403)
+    request.pgdas_database = database
+    try:
+        if request.method == "GET":
+            with pg.connect(server, database) as conn:
+                found = [{"name": t["name"], "kind": t["kind"]} for t in pg.list_tables(conn, schema)
+                         if t["kind"] in ("table", "partitioned table", "view", "materialized view")]
+            return JsonResponse({"tables": found, "limit": int(settings.MAX_EXPORT_ROWS)})
+        names = list(dict.fromkeys(request.POST.getlist("table")))
+        if not names:
+            return JsonResponse({"error": "Choose at least one table."}, status=400)
+        options = bulk_export.read_options(request.POST)
+        default = names[0] if len(names) == 1 else f"{database}.{schema}"
+        base_name = bulk_export.clean_name(request.POST.get("filename") or default)
+        with pg.connect(server, database) as conn:
+            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ          # every table as it was at the same moment
+            out, filename, content_type, total, cut = bulk_export.build(conn, schema, names, options, base_name)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    except pg.PgError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if len(names) > 10 else "")
+    record(request.user, "table.export", server, f"Exported {schema}: {shown} as {options['format'].upper()}", rows=total,
+           payload={"database": database, "schema": schema, "tables": names, "format": options["format"], "count": total})
+    response = FileResponse(out, as_attachment=True, filename=filename, content_type=content_type)
+    if cut:
+        response["X-PGDAS-Cut"] = quote(", ".join(cut))
+        response["X-PGDAS-Limit"] = str(int(settings.MAX_EXPORT_ROWS))
+    return response
 
 
 @login_required

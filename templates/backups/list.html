@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{% static 'backups.css' %}">
 <link rel="stylesheet" href="{% static 'confirm.css' %}">
 <div class="title-row"><div><div class="eyebrow">CONSOLE / <span>BACKUPS</span></div><h1>Backups</h1>
-  <p class="muted">Each backup is a <code>pg_dump</code> file (custom format) kept on this machine. Restore goes into a <b>new</b> database or an <b>empty</b> one, so nothing existing is overwritten.</p></div></div>
+  <p class="muted">Each backup is a <code>pg_dump</code> file kept on this machine, as <code>.dump</code> or <code>.sql</code>. Restore goes into a <b>new</b> database or an <b>empty</b> one, so nothing existing is overwritten.</p></div></div>
 
 <section class="panel pad">
   <h2>Back up now</h2>
@@ -13,6 +13,7 @@
   <form method="post" action="{% url 'backup_create' %}" class="bk-form">{% csrf_token %}
     <label>Server<select name="server" data-db-target="#bkDb1">{% for s in servers %}<option value="{{ s.sid }}">{{ s.name }}</option>{% endfor %}</select></label>
     <label>Database<select name="database" id="bkDb1" required></select></label>
+    {% include "backups/_format.html" %}
     <button class="btn primary" type="submit">Back up</button>
     {% include "backups/_options.html" %}
   </form>
@@ -28,6 +29,7 @@
     <label>Database<select name="database" id="bkDb2" required></select></label>
     <label>Every (hours)<input type="number" name="every_hours" min="1" value="24"></label>
     <label>Keep newest<input type="number" name="keep" min="1" value="7"></label>
+    {% include "backups/_format.html" %}
     <button class="btn primary" type="submit">Save schedule</button>
     {% include "backups/_options.html" %}
   </form>
@@ -59,17 +61,17 @@
           {% if b.available %}
           <div class="record-actions">
             <a class="btn" href="{% url 'backup_download' b.pk %}">Download</a>
-            {% if user.is_staff %}<a class="btn" href="{% url 'backup_contents' b.pk %}">Contents</a>
+            {% if user.is_staff %}{% if not b.is_sql %}<a class="btn" href="{% url 'backup_contents' b.pk %}">Contents</a>{% endif %}
             <details><summary class="btn">Restore…</summary>
               <form method="post" action="{% url 'backup_restore' b.pk %}" class="row-form restore-form">{% csrf_token %}
                 <select name="target" aria-label="Where to restore"><option value="new">into a new database</option><option value="empty">into an existing empty database</option></select>
                 <input type="text" name="new_name" placeholder="database name" required aria-label="Database name">
-                <details><summary class="muted">Options: only some schemas, structure only, owners</summary>
+                {% if not b.is_sql %}<details><summary class="muted">Options: only some schemas, structure only, owners</summary>
                   <label>Only these schemas<input type="text" name="only_schemas" placeholder="all schemas (or: sales, billing)"></label>
                   <label class="dlg-check"><input type="checkbox" name="structure_only" value="1"> Structure only (tables and the rest, but no rows)</label>
                   <label class="dlg-check"><input type="checkbox" name="keep_owners" value="1"> Keep owners and privileges (those roles must exist on the server)</label>
                   <p class="muted">Open <b>Contents</b> to see the schemas and tables in this backup. To get single tables back, make the backup of &ldquo;only these tables&rdquo; in the first place.</p>
-                </details>
+                </details>{% endif %}
                 <input type="text" name="confirm" placeholder="type {{ restore_word }}" required autocomplete="off" aria-label="Type {{ restore_word }} to confirm">
                 <button class="btn danger" type="submit">Restore</button>
               </form>

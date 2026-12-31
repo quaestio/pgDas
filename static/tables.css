@@ -62,3 +62,11 @@ select[multiple][data-inherits] { width: 100%; }
 .dlg-part { display: grid; grid-template-columns: minmax(130px, 1.2fr) auto repeat(2, minmax(110px, 1fr)) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .dlg-part [hidden], .dlg-pkey [hidden] { display: none; }
 @media (max-width: 720px) { .dlg-part { grid-template-columns: 1fr 1fr; } .dlg-pkey { grid-template-columns: 1fr auto; } .dlg-pkey [data-pk-col], .dlg-pkey [data-pk-expr] { grid-column: 1; } }
+
+/* The Export popup (static/export_dialog.js). */
+.cyber-dialog.dlg.xdlg { width: min(100%, 620px); max-height: 92vh; overflow-y: auto; text-align: left; }
+.xdlg select[multiple] { width: 100%; max-width: none; height: 190px; }
+.xdlg fieldset { border: 0; border-top: 1px solid #125079; margin: 12px 0 0; padding: 10px 0 0; }
+.xdlg legend { font-weight: 600; padding: 0 6px 0 0; }
+.xdlg .xrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.xdlg textarea { width: 100%; box-sizing: border-box; height: 220px; font-family: monospace; font-size: 12px; white-space: pre; }

@@ -7,7 +7,7 @@ from servers.models import ServerConnection
 
 
 class Backup(models.Model):
-    """One pg_dump file (custom format, restorable with pg_restore) of one database."""
+    """One pg_dump file of one database: custom format (.dump, pg_restore) or a plain script (.sql, psql)."""
 
     STATUSES = [("running", "running"), ("ok", "ok"), ("failed", "failed")]
 
@@ -34,6 +34,10 @@ class Backup(models.Model):
     @property
     def available(self):
         return self.status == "ok" and bool(self.path) and self.path.is_file()
+
+    @property
+    def is_sql(self):
+        return self.options.get("format") == "sql"
 
     @property
     def partial(self):

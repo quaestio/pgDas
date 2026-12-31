@@ -22,7 +22,7 @@ def _back():
 
 def _options(request):
     return dump.parse_options(request.POST.getlist("schemas"), request.POST.get("tables", ""), request.POST.get("skip_data", ""),
-                              request.POST.get("compression", ""))
+                              request.POST.get("compression", ""), request.POST.get("format", ""))
 
 
 @login_required

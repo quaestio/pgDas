@@ -16,6 +16,7 @@ urlpatterns = [
     path("c/<sid:pk>/sql/write/", views.write_execute, name="write_execute"),
     path("c/<sid:pk>/rows/preview/", views.rows_preview, name="rows_preview"),
     path("c/<sid:pk>/rows/", views.rows_execute, name="rows_execute"),
+    path("c/<sid:pk>/tables/export/", views.export_tables, name="export_tables"),
     path("c/<sid:pk>/table/export/", views.table_export, name="table_export"),
     path("c/<sid:pk>/maintenance/", views.maintenance_run, name="maintenance_run"),
     path("c/<sid:pk>/types/", views.column_types, name="column_types"),

@@ -56,7 +56,7 @@ the [accounts and permissions guide](docs/permissions.md).
 - One Object Browser tree: servers, databases, roles, tablespaces, catalogs, extensions, event triggers, publications, schemas,
   tables, views, materialized views, functions, procedures, sequences, types and domains. Every object has Properties and its
   `CREATE` SQL (never with a password).
-- Tables with statistics (rows, size, dead rows, scans, last vacuum and analyze) and **Import** (CSV, JSON, JSON Lines, Excel) / **Export** (CSV, JSON, SQL).
+- Tables with statistics (rows, size, dead rows, scans, last vacuum and analyze) and **Import** (CSV, JSON, JSON Lines, Excel) / **Export** (one or several tables as CSV, JSON or SQL).
 - **Search** a server for a table, column or function by part of its name, across the databases you may read.
 
 **Query and change**
@@ -179,7 +179,7 @@ back, run for real only if what you were shown is still true, and recorded in th
 
 ## Backups
 
-**Backups** makes a `pg_dump` custom-format file now or on a schedule (every N hours, keep the newest M). A restore goes into a
+**Backups** makes a `pg_dump` file (`.dump` or plain `.sql`) now or on a schedule (every N hours, keep the newest M). A restore goes into a
 **new** database or an **empty** one, so nothing is overwritten; you can restore only some schemas or only the structure, and owners and
 privileges are kept only if you ask. **Contents** shows what a backup holds. You can limit a backup to some schemas or
 tables, leave out the data of big tables, and choose the compression level. Super Users restore, delete and schedule; employees may
