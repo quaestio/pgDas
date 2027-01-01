@@ -602,9 +602,14 @@ def _quote(conn, name):
 def table_ddl(conn, schema, table, foreign_keys=True):
     """A readable CREATE TABLE for a table, rebuilt from the catalogs (PostgreSQL has no built-in for this)."""
     table_info(conn, schema, table)  # raises PgError when missing
-    q = lambda name: _quote(conn, name)
+    return create_table(schema, table, table_columns(conn, schema, table), table_constraints(conn, schema, table),
+                        table_indexes(conn, schema, table), lambda name: _quote(conn, name), foreign_keys)
+
+
+def create_table(schema, table, columns, constraints, indexes, q, foreign_keys=True):
+    """The CREATE TABLE text from catalog rows already read; `q` quotes an identifier."""
     lines = []
-    for column in table_columns(conn, schema, table):
+    for column in columns:
         column_type, default = column["type"], column["default"]
         serial = SERIAL_TYPES.get(column_type)
         if serial and re.fullmatch(
@@ -620,15 +625,58 @@ def table_ddl(conn, schema, table, foreign_keys=True):
         if not column["nullable"]:
             line += " NOT NULL"
         lines.append(line)
-    constraints = table_constraints(conn, schema, table)
     lines += [f"    CONSTRAINT {q(c['name'])} {c['definition']}" for c in constraints
               if foreign_keys or not c["definition"].startswith("FOREIGN KEY")]
     statements = [f"CREATE TABLE {q(schema)}.{q(table)} (\n" + ",\n".join(lines) + "\n);"]
     # Indexes that back a constraint are already part of the CREATE TABLE above.
     owned = {c["name"] for c in constraints}
-    statements += [index["definition"] + ";" for index in table_indexes(conn, schema, table)
+    statements += [index["definition"] + ";" for index in indexes
                    if not index["primary"] and index["name"] not in owned]
     return "\n\n".join(statements)
+
+
+def quoter(conn):
+    """quote_ident without a round trip for every name: PostgreSQL's reserved words are read once."""
+    reserved = {row[0] for row in conn.execute("SELECT word FROM pg_get_keywords() WHERE catcode <> 'U'").fetchall()}
+    return lambda name: name if re.fullmatch(r"[a-z_][a-z0-9_]*", name) and name not in reserved else '"' + name.replace('"', '""') + '"'
+
+
+def relations(conn, schema, names):
+    """Kind, columns, constraints, indexes and counter columns of many tables and views, in four queries however many there are
+    (one query per table is very slow on a far-away server)."""
+    names = list(names)
+    found = {name: {"relkind": kind, "columns": [], "constraints": [], "indexes": [], "counters": set()} for name, kind in conn.execute(
+        """SELECT c.relname, c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = %s AND c.relname = ANY(%s) AND c.relkind IN ('r', 'p', 'v', 'm')""", (schema, names)).fetchall()}
+    for name in names:
+        if name not in found:
+            raise PgError(f"{schema}.{name} was not found.")
+    for table, n, t, nullable, default, identity, generated, counter in conn.execute(
+            """SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull,
+                      pg_get_expr(d.adbin, d.adrelid), a.attidentity::text, a.attgenerated::text,
+                      pg_get_serial_sequence(format('%%I.%%I', n.nspname, c.relname), a.attname) IS NOT NULL
+               FROM pg_attribute a
+               JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+               LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+               WHERE n.nspname = %s AND c.relname = ANY(%s) AND a.attnum > 0 AND NOT a.attisdropped
+               ORDER BY c.relname, a.attnum""", (schema, names)).fetchall():
+        found[table]["columns"].append({"name": n, "type": t, "nullable": nullable, "default": default or "", "identity": identity, "generated": generated})
+        if counter:
+            found[table]["counters"].add(n)
+    for table, name, kind, definition in conn.execute(
+            """SELECT c.relname, k.conname, k.contype::text, pg_get_constraintdef(k.oid)
+               FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname = %s AND c.relname = ANY(%s) AND k.contype <> 'n'
+               ORDER BY c.relname, (k.contype = 'p') DESC, k.conname""", (schema, names)).fetchall():
+        found[table]["constraints"].append({"name": name, "type": CONSTRAINT_TYPES.get(kind, kind), "definition": definition})
+    for table, name, definition, unique, primary in conn.execute(
+            """SELECT c.relname, i.relname, pg_get_indexdef(i.oid), x.indisunique, x.indisprimary
+               FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_class c ON c.oid = x.indrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname = %s AND c.relname = ANY(%s)
+               ORDER BY c.relname, x.indisprimary DESC, i.relname""", (schema, names)).fetchall():
+        found[table]["indexes"].append({"name": name, "definition": definition, "unique": unique, "primary": primary})
+    return found
 
 
 def list_schemas(conn):

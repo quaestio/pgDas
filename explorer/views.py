@@ -587,15 +587,19 @@ def import_sql(request, pk):
     request.pgdas_database = database
     commit = request.POST.get("step") == "import"
     try:
-        statements = sql_import.parse(upload.read())
+        script = upload.read()
+        statements = sql_import.parse(script)
         facts = sql_import.summary(statements)
         if commit and facts["removes"] and request.POST.get("confirm") != "IMPORT":
             raise pg.PgError("This file removes things. Type IMPORT in capital letters to confirm.")
+        what = f"Imported {upload.name} ({facts['statements']} statements) into {database}"
+        if request.POST.get("source") == "runner":                          # typed in the SQL runner: the audit log keeps the text
+            what = f"Ran a script of {facts['statements']} statements in {database}:\n{script.decode('utf-8', 'replace')}"
         with pg.connect_rw(server, database) as conn:
             sql_import.run(conn, statements)
             if commit:
                 changes._commit_after_recording(conn, server, request.user, "sql.import",
-                                                f"Imported {upload.name} ({facts['statements']} statements) into {database}", facts["statements"],
+                                                what, facts["statements"],
                                                 {"kind": "sqlfile", "database": database, "file": upload.name}, "imported")
     except pg.PgError as error:
         if commit:
@@ -705,6 +709,7 @@ def sql_runner(request, pk):
                "confirm_words": changes.CONFIRM_WORDS}
     context["can_write"] = any(permits(request.user, action, server=server, database=db) for action in ("insert", "update", "delete", "truncate", "create", "alter", "drop"))
     context["can_export"] = permits(request.user, "export", server=server, database=db)
+    context["can_script"] = runtime.is_admin(request.user)                  # "Run script": the same door as importing a .sql file
     refused = False                                                         # a statement the permissions refuse: the page answers 403 and says why
     if request.method == "POST":
         statement = request.POST.get("sql", "").strip()

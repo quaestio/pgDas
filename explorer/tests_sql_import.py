@@ -90,6 +90,16 @@ class ImportTests(AdminFixture, TestCase):
         self.assertEqual(self.send(script, confirm="IMPORT").status_code, 200)
         self.assertEqual(self.send(name="x.txt").status_code, 400)
 
+    def test_the_sql_runner_runs_a_script_and_records_its_text(self):
+        page = self.client.get(reverse("sql_runner", args=[self.server.pk]), {"db": DB})
+        self.assertContains(page, "data-sql-script")
+        script = b"CREATE TABLE one (id int);\nCREATE ROLE nobody_here PASSWORD 'hunter2';\nDROP ROLE nobody_here;"
+        answer = self.send(script, name="script.sql", source="runner", confirm="IMPORT")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        detail = AuditEntry.objects.get(action="sql.import", ok=True).detail
+        self.assertIn("CREATE TABLE one", detail)
+        self.assertNotIn("hunter2", detail)
+
     def test_only_super_users(self):
         other = Client()
         other.force_login(get_user_model().objects.create_user("pat", password="pw-12345-abc"))

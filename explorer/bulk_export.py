@@ -42,10 +42,10 @@ def _ident(name):
 class _Table:
     """The rows of one table or view, at most MAX_EXPORT_ROWS of them; `cut` says there were more."""
 
-    def __init__(self, conn, schema, name, number):
+    def __init__(self, conn, schema, name, number, found):
         self.schema, self.name, self.rows, self.cut = schema, name, 0, False
-        self.kind = pg.relation_info(conn, schema, name, kinds=("r", "p", "v", "m"))["relkind"]
-        self.columns = pg.table_columns(conn, schema, name)
+        self.kind, self.columns = found["relkind"], found["columns"]
+        self.constraints, self.indexes, self.counters = found["constraints"], found["indexes"], found["counters"]
         self.conn, self.number = conn, number
 
     def read(self, columns, as_text):
@@ -108,12 +108,11 @@ def _inserts(table):
         yield head + ",\n".join(batch) + ";\n"
 
 
-def _sequences(conn, table):
+def _sequences(table):
     """After rows with their own ids, move each serial or identity counter past them."""
     target = f"{_ident(table.schema)}.{_ident(table.name)}"
     for column in table.columns:
-        found = conn.execute("SELECT pg_get_serial_sequence(%s, %s)", (target, column["name"])).fetchone()[0]
-        if found:
+        if column["name"] in table.counters:
             yield (f"SELECT setval(pg_get_serial_sequence({exporter.sql_literal(target)}, {exporter.sql_literal(column['name'])}), "
                    f"coalesce(max({_ident(column['name'])}), 1), max({_ident(column['name'])}) IS NOT NULL) FROM {target};\n")
 
@@ -127,17 +126,18 @@ def _script(conn, tables, options):
     if structure:
         for schema in sorted({t.schema for t in tables}):
             yield f"CREATE SCHEMA IF NOT EXISTS {_ident(schema)};\n"
+        quote = pg.quoter(conn)
         for table in base:
             if table.kind == "p":
                 yield f"\n-- {table.schema}.{table.name} is partitioned; it is created here as a plain table.\n"
-            yield "\n" + pg.table_ddl(conn, table.schema, table.name, foreign_keys=False) + "\n"
+            yield "\n" + pg.create_table(table.schema, table.name, table.columns, table.constraints, table.indexes, quote, foreign_keys=False) + "\n"
             later += [f"ALTER TABLE {_ident(table.schema)}.{_ident(table.name)} ADD CONSTRAINT {_ident(c['name'])} {c['definition']};\n"
-                      for c in pg.table_constraints(conn, table.schema, table.name) if c["definition"].startswith("FOREIGN KEY")]
+                      for c in table.constraints if c["definition"].startswith("FOREIGN KEY")]
     if data:
         for table in base:
             yield f"\n-- {table.schema}.{table.name}\n"
             yield from _inserts(table)
-            yield from _sequences(conn, table)
+            yield from _sequences(table)
     if later:
         yield "\n" + "".join(later)
     if structure:
@@ -147,7 +147,8 @@ def _script(conn, tables, options):
 
 def build(conn, schema, names, options, base_name):
     """(file object at position 0, file name, content type, rows written, names of tables that were cut off)."""
-    tables = [_Table(conn, schema, name, number) for number, name in enumerate(names)]
+    found = pg.relations(conn, schema, names)
+    tables = [_Table(conn, schema, name, number, found[name]) for number, name in enumerate(names)]
     fmt, compression = options["format"], options["compression"]
     content_type, extension = exporter.FORMATS[fmt]
     if fmt == "sql":

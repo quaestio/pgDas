@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Import a `.sql` file** from a Tables list (Super Users): check it first, then import it, all or nothing. The list also
   has a **SQL runner** button.
 - **A second copy of backups** in another folder or on another server over SFTP (`PGDAS_BACKUP_COPY_TO`).
+- **Run script** in the SQL runner (Super Users): several statements, checked first, then all or nothing.
 - **Backups as `.sql`**: choose `.dump` or `.sql` when backing up or scheduling. A `.sql` backup is restored as a whole, without owners.
 
 ## [1.2.0] - 2026-12-17
