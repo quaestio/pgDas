@@ -184,7 +184,11 @@ back, run for real only if what you were shown is still true, and recorded in th
 privileges are kept only if you ask. **Contents** shows what a backup holds. You can limit a backup to some schemas or
 tables, leave out the data of big tables, and choose the compression level. Super Users restore, delete and schedule; employees may
 create or download only if you allow it. Set `PGDAS_PG_BIN` if `pg_dump` is not on `PATH` and `PGDAS_BACKUP_DIR` for the files
-(default `data/backups`), and copy that folder off the machine.
+(default `data/backups`).
+
+Set `PGDAS_BACKUP_COPY_TO` to keep a second copy elsewhere: a folder that already exists, or `sftp://user@host/folder` with a key in
+`PGDAS_BACKUP_COPY_KEY` (connect once with `ssh` first, so the server is in `known_hosts`). A failed copy is shown on the Backups page
+and tried again by `run_backups`. Deleting a backup, by hand or by the schedule's limit, deletes its copy too.
 
 ## Monitoring and alerts
 

@@ -56,7 +56,7 @@
         <td class="muted" style="white-space:nowrap">{{ b.created_at|date:"Y-m-d H:i:s" }}</td>
         <td>{{ b.server_name }}</td><td>{{ b.database }}{% if b.partial %} <span class="badge">partial</span>{% endif %}{% if b.options_text %}<div class="muted">{{ b.options_text }}</div>{% endif %}</td><td>{{ b.kind }}</td>
         <td>{% if b.status == "ok" %}{{ b.size|filesizeformat }}{% endif %}</td>
-        <td>{% if b.status == "ok" %}<span class="badge ok">ok</span>{% elif b.status == "failed" %}<span class="badge bad">failed</span><pre class="sql">{{ b.error }}</pre>{% else %}<span class="badge">running</span>{% endif %}</td>
+        <td>{% if b.status == "ok" %}<span class="badge ok">ok</span>{% if b.copied_at %} <span class="badge ok">copied</span>{% elif b.copy_error %} <span class="badge bad">copy failed</span>{% if user.is_superuser %}<div class="muted">{{ b.copy_error }}</div>{% endif %}{% endif %}{% elif b.status == "failed" %}<span class="badge bad">failed</span><pre class="sql">{{ b.error }}</pre>{% else %}<span class="badge">running</span>{% endif %}</td>
         <td>
           {% if b.available %}
           <div class="record-actions">

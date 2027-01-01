@@ -216,6 +216,11 @@ ENCRYPTION_KEY = os.getenv("PGDAS_ENCRYPTION_KEY", "")
 # Backups: pg_dump files go here; PGDAS_PG_BIN is the folder holding pg_dump and pg_restore (blank = look on PATH).
 BACKUP_DIR = Path(os.getenv("PGDAS_BACKUP_DIR") or BASE_DIR / "data" / "backups")
 PG_BIN = os.getenv("PGDAS_PG_BIN", "")
+# A second copy of every backup: a folder, or sftp://user@host/folder with a private key file (see backups/offsite.py).
+BACKUP_COPY_TO = os.getenv("PGDAS_BACKUP_COPY_TO", "").strip()
+BACKUP_COPY_KEY = os.getenv("PGDAS_BACKUP_COPY_KEY", "")
+BACKUP_COPY_KEY_PASSPHRASE = os.getenv("PGDAS_BACKUP_COPY_KEY_PASSPHRASE", "")
+BACKUP_COPY_KNOWN_HOSTS = os.getenv("PGDAS_BACKUP_COPY_KNOWN_HOSTS", "")
 
 # Size trends and alerts (the Watch page). Samples are kept this many days; the thresholds decide when an alert shows.
 WATCH_KEEP_DAYS = int(os.getenv("PGDAS_WATCH_KEEP_DAYS", "90"))                              # size history
@@ -268,6 +273,7 @@ EMAIL_VERIFICATION_RESEND_MINUTES = int(os.getenv("PGDAS_EMAIL_VERIFICATION_RESE
 INVITATION_HOURS = int(os.getenv("PGDAS_INVITATION_HOURS") or 72)             # how long an emailed employee invitation works
 if sys.argv[1:2] == ["test"]:
     EMAIL_HOST = ""                                  # tests never depend on this installation's mail server; a test about email says so
+    BACKUP_COPY_TO = ""                              # nor do they send files to its backup copy place
 
 # SQL runner safety limits.
 STATEMENT_TIMEOUT_MS = int(os.getenv("PGDAS_STATEMENT_TIMEOUT_MS", "30000"))

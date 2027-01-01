@@ -23,6 +23,8 @@ class Backup(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    copied_at = models.DateTimeField(null=True, blank=True)           # when the second copy was made (see offsite.py)
+    copy_error = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]

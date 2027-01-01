@@ -15,6 +15,7 @@ from audit.models import record
 from explorer import pg
 from explorer.pg import PgError
 
+from . import offsite
 from .models import Backup
 
 DUMP_TIMEOUT = 6 * 3600
@@ -189,6 +190,7 @@ def make_backup(server, database, user=None, kind="manual", options=None):
     record(user, "backup.create" if kind == "manual" else "backup.scheduled", server,
            f"Backup of {database}" + (f" ({describe(options)})" if options else "") + (f" -> {backup.filename} ({backup.size} bytes)" if backup.status == "ok" else f" failed: {backup.error}"),
            ok=backup.status == "ok")
+    offsite.copy(backup, user)
     return backup
 
 
@@ -367,6 +369,7 @@ def restore_backup(backup, new_name, user, options=None):
 
 
 def delete_backup(backup, user):
+    offsite.remove(backup)
     if backup.path:
         backup.path.unlink(missing_ok=True)
     record(user, "backup.delete", backup.server, f"Deleted backup #{backup.pk} of {backup.database}")
@@ -377,6 +380,7 @@ def apply_retention(schedule):
     """Keep only the newest `keep` good scheduled backups of the schedule's database; older files are deleted."""
     good = Backup.objects.filter(server=schedule.server, database=schedule.database, kind="scheduled", status="ok")
     for old in list(good)[schedule.keep:]:
+        offsite.remove(old)
         if old.path:
             old.path.unlink(missing_ok=True)
         old.delete()
@@ -390,6 +394,9 @@ def due(schedule, now=None):
 def run_due(now=None):
     """Run every schedule that is due. Returns the Backup rows made."""
     from .models import BackupSchedule
+    if offsite.enabled():                                                # copies that failed earlier get another try
+        for backup in Backup.objects.filter(status="ok").exclude(copy_error="")[:5]:
+            offsite.copy(backup)
     made = []
     for schedule in BackupSchedule.objects.select_related("server"):
         if not due(schedule, now):
